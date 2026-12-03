@@ -60,9 +60,9 @@ class Config:
         "SAC": "es", "LK": "en", "VN": "vi", "BR": "pt", "NA": "en"
     }
 
-    BRAND = "RG"
-    PASSWORD_PREFIX = "RIFAT"
-    NICK_PREFIX = "RIFAT"
+    BRAND = "AB"
+    PASSWORD_PREFIX = "AIMBOT"
+    NICK_PREFIX = "AIMBOT"
 
 
 # Regional IP pools for authentic MajorLogin registration
