@@ -51,7 +51,7 @@ from protobuf_decoder.protobuf_decoder import Parser
 
 def _rifat_nick(uid_str):
     sup = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
-    return "AIMBOT" + str(uid_str)[-7:].translate(sup)
+    return get_nickname_prefix() + str(uid_str)[-7:].translate(sup)
 
 # === inline protobuf_patch ===
 import sys, types as _types
@@ -2297,7 +2297,7 @@ exec(compile('''# -*- coding: utf-8 -*-
 """
 RG BR RANK GLORY — Non-Active & Fast Guest Account Generator
 Integrated from Guest Generator reference for RG Web System.
-Default: 4 accounts, RIFAT prefix, Non-Active mode.
+Default: 4 accounts, configurable nickname prefix, Non-Active mode.
 """
 
 import hmac
@@ -2537,8 +2537,8 @@ def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple: 
         pass
 
 
-def generate_random_name(prefix: str = "RIFAT") -> str:
-    clean_pfx = (prefix or "RIFAT").strip().rstrip("_")
+def generate_random_name(prefix: Optional[str] = None) -> str:
+    clean_pfx = get_nickname_prefix() if prefix is None else str(prefix)
     sup = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
     suffix = "".join([str(__import__("random").randint(0,9)) for _ in range(7)]).translate(sup)
     return f"{clean_pfx}{suffix}"
@@ -2944,7 +2944,7 @@ class AccountGenerator:
     def create_one(
         cls,
         region: str = "BD",
-        prefix: str = "RIFAT",
+        prefix: Optional[str] = None,
         session: Optional[requests.Session] = None,
         custom_password: Optional[str] = None,
         output_filename: Optional[str] = None,
@@ -3182,14 +3182,15 @@ class AccountGenerator:
         cls,
         count: int = 4,
         region: str = "BD",
-        prefix: str = "RIFAT",
+        prefix: Optional[str] = None,
         active_mode: bool = True,
         callback=None,
     ) -> List[Dict[str, Any]]:
         """
-        Generate multiple accounts (Default: 4 accounts, RIFAT prefix, Active mode).
+        Generate multiple accounts (Default: 4 accounts, configured prefix, Active mode).
         """
         results: List[Dict[str, Any]] = []
+        prefix = get_nickname_prefix() if prefix is None else str(prefix)
         if callback:
             mode_label = "Active" if active_mode else "Non-Active"
             callback(f"🚀 Initializing RG {mode_label} Guest Generation ({count} accounts, Region: {region})...")
@@ -3222,7 +3223,7 @@ if __name__ == "__main__":
     print("=" * 60)
     def _print_cb(msg):
         print(f"[*] {msg}")
-    res = AccountGenerator.generate_batch(count=4, region="BD", prefix="RIFAT", callback=_print_cb)
+    res = AccountGenerator.generate_batch(count=4, region="BD", prefix=get_nickname_prefix(), callback=_print_cb)
     print(f"\\nCompleted! Generated {len(res)} accounts.")
     for r in res:
         print(f"UID: {r['uid']} | Password: {r['password']} | Name: {r['name']}")
@@ -3253,6 +3254,26 @@ CLAN_HISTORY_FILE = os.path.join(CURRENT_DIR, "clan_history.json")
 USERS_FILE = os.path.join(CURRENT_DIR, "users.json")
 COUPONS_FILE = os.path.join(CURRENT_DIR, "coupons.json")
 NOTICES_FILE = os.path.join(CURRENT_DIR, "notices.json")
+PREFIX_SETTINGS_FILE = os.path.join(CURRENT_DIR, "prefix_settings.json")
+
+def get_nickname_prefix() -> str:
+    """Return the persisted nickname prefix, falling back to the legacy default."""
+    try:
+        with open(PREFIX_SETTINGS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        value = data.get("nickname_prefix", "RIFAT") if isinstance(data, dict) else "RIFAT"
+        return str(value)
+    except Exception:
+        return "RIFAT"
+
+# The generator is embedded as a separate module; expose the persisted getter to it.
+_mod_guest_generator.get_nickname_prefix = get_nickname_prefix
+
+def save_nickname_prefix(value: str) -> None:
+    tmp = PREFIX_SETTINGS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"nickname_prefix": value}, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, PREFIX_SETTINGS_FILE)
 TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
 TEMPLATES_DIR = os.path.join(CURRENT_DIR, "templates")
 ASSETS_DIR = os.path.join(CURRENT_DIR, "assets")
@@ -5156,7 +5177,7 @@ async def account_loop_guest(uid: str, password: str, region_override: Optional[
 
 
 # ==================== FOUR-ACCOUNT SQUAD CREATION ====================
-async def create_four_accounts(region: str, clan_id: str, count: int = 4, password_prefix: str = "RIFAT", owner_username: Optional[str] = None, launch_id: Optional[str] = None):
+async def create_four_accounts(region: str, clan_id: str, count: int = 4, password_prefix: Optional[str] = None, owner_username: Optional[str] = None, launch_id: Optional[str] = None):
     bot_state.creating = True
     bot_state.create_progress = []
     bot_state.create_meta = {
@@ -5198,7 +5219,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
             lambda: AccountGenerator.generate_batch(
                 count=count,
                 region=region,
-                prefix="RIFAT",
+                prefix=get_nickname_prefix() if password_prefix is None else str(password_prefix),
                 active_mode=True,
                 callback=_prog
             )
@@ -5466,7 +5487,7 @@ async def api_create_team(request):
         if bot_state.creating:
             return aiohttp.web.json_response({"ok": False, "error": "Creation already in progress"})
         count = max(1, min(4, count))
-        asyncio.create_task(create_four_accounts(region, clan_id, count, "RIFAT"))
+        asyncio.create_task(create_four_accounts(region, clan_id, count, get_nickname_prefix()))
         return aiohttp.web.json_response({"ok": True, "msg": f"Creating {count} RG bots for {region}..."})
     except Exception as e:
         return aiohttp.web.json_response({"ok": False, "error": str(e)})
@@ -5702,7 +5723,7 @@ async def api_start_guild(request):
         "at": time.time()
     })
     save_users(users)
-    asyncio.create_task(create_four_accounts(region, guild_id, count, "RIFAT", owner_username=s["username"], launch_id=launch_id))
+    asyncio.create_task(create_four_accounts(region, guild_id, count, get_nickname_prefix(), owner_username=s["username"], launch_id=launch_id))
     return aiohttp.web.json_response({"ok": True, "credits_left": u["credits"]})
 
 
@@ -6164,6 +6185,26 @@ async def api_admin_login(request):
         return aiohttp.web.json_response({"ok": False, "error": str(e)})
 
 
+async def api_admin_prefix_get(request):
+    s = _current_user(request)
+    if not s or not s.get("is_admin"):
+        return aiohttp.web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    return aiohttp.web.json_response({"ok": True, "nickname_prefix": get_nickname_prefix()})
+
+async def api_admin_prefix_save(request):
+    s = _current_user(request)
+    if not s or not s.get("is_admin"):
+        return aiohttp.web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    try:
+        body = await request.json()
+        value = str(body.get("nickname_prefix", ""))
+        if len(value) != 3:
+            return aiohttp.web.json_response({"ok": False, "error": "Prefix must be exactly 3 characters"})
+        save_nickname_prefix(value)
+        return aiohttp.web.json_response({"ok": True, "nickname_prefix": value})
+    except Exception as e:
+        return aiohttp.web.json_response({"ok": False, "error": str(e)})
+
 async def api_admin_create_coupon(request):
     s = _current_user(request)
     if not s or not s.get("is_admin"):
@@ -6330,6 +6371,8 @@ def create_web_app() -> aiohttp.web.Application:
 
     # Admin APIs
     app.router.add_post("/api/admin/login", api_admin_login)
+    app.router.add_get("/api/admin/prefix", api_admin_prefix_get)
+    app.router.add_post("/api/admin/prefix", api_admin_prefix_save)
     app.router.add_post("/api/admin/coupon/create", api_admin_create_coupon)
     app.router.add_get("/api/admin/coupons", api_admin_coupons)
     app.router.add_get("/api/admin/users", api_admin_users)
